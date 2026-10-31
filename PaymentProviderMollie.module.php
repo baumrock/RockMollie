@@ -73,9 +73,12 @@ implements Module, PaymentProvider
         ],
         "description" => (string)$order->title,
         "redirectUrl" => rockcommerce()->url($data['redirectUrl'] ?? '', true),
-        "webhookUrl" => rockcommerce()->webhookUrl(),
         "metadata" => ["orderid" => $order->name],
       ];
+      $webhookUrl = rockcommerce()->webhookUrl();
+      if ($webhookUrl !== '') {
+        $data['webhookUrl'] = $webhookUrl;
+      }
       $molliePayment = $mollie->api()->payments->create($data);
 
       // Create and return Payment object
