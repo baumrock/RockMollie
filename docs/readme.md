@@ -20,20 +20,19 @@ $config->mollieApiKey = 'test_XXX';
 $config->mollieApiKey = 'live_XXX';
 ```
 
+Requires PHP 8.2+ (mollie-api-php v4).
+
 ## Create a simple payment
 
 ```php
 $mollie = wire()->modules->get('RockMollie')->api();
-$payment = $mollie->payments->create([
-  "amount" => [
-    "currency" => "EUR",
-    "value" => "10.00"
-  ],
-  "description" => "My first API payment",
-  "redirectUrl" => "https://www.example.com/thanks/",
-  "webhookUrl"  => "https://www.example.com/mollie-webhook/",
-]);
-db($payment);
+$payment = $mollie->send(new \Mollie\Api\Http\Requests\CreatePaymentRequest(
+  description: "My first API payment",
+  amount: new \Mollie\Api\Http\Data\Money("EUR", "10.00"),
+  redirectUrl: "https://www.example.com/thanks/",
+  webhookUrl: "https://www.example.com/mollie-webhook/",
+));
+db($payment->getCheckoutUrl());
 ```
 
 ## SEPA Direct Debit Example
@@ -48,7 +47,7 @@ $customer = $mollie->customers->create([
 db($customer);
 
 $mandate = $mollie->customers->get($customer->id)->createMandate([
-  "method" => \Mollie\Api\Types\MandateMethod::DIRECTDEBIT,
+  "method" => \Mollie\Api\Types\MandateMethod::Directdebit->value,
   "consumerName" => "John Doe",
   "consumerAccount" => "NL55INGB0000000000",
   "consumerBic" => "INGBNL2A",

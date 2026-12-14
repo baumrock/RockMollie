@@ -1,75 +1,63 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mollie\Api\Resources;
 
+use Mollie\Api\Http\Data\Money;
+
 /**
- * @method Refund[]|RefundCollection all($from = null, $limit = 50, array $filters = [])
- * @method Refund get($refundId, array $filters = [])
- * @method Refund create(array $data = [], array $filters = [])
- * @method Refund delete($refundId)
+ * @property \Mollie\Api\MollieApiClient $connector
  */
 class Chargeback extends BaseResource
 {
-    /**
-     * Always 'chargeback'
-     *
-     * @var string
-     */
-    public $resource;
+    public string $id;
 
     /**
-     * Id of the payment method.
-     *
-     * @var string
+     * The amount that was charged back.
      */
-    public $id;
+    public Money $amount;
 
     /**
-     * The $amount that was refunded.
-     *
-     * @var \stdClass
-     */
-    public $amount;
-
-    /**
-     * UTC datetime the payment was created in ISO-8601 format.
+     * UTC datetime the chargeback was created in ISO-8601 format.
      *
      * @example "2013-12-25T10:30:54+00:00"
-     * @var string|null
      */
-    public $createdAt;
+    public ?string $createdAt = null;
 
     /**
-     * The payment id that was refunded.
+     * The payment id that was charged back.
+     */
+    public string $paymentId;
+
+    /**
+     * The settlement amount.
      *
-     * @var string
+     * @deprecated Mollie removes `settlementAmount` from this resource on 2027-01-01. Use the Settlements API or balance transactions instead.
      */
-    public $paymentId;
+    public ?Money $settlementAmount = null;
 
     /**
-     * The settlement amount
-     *
-     * @var \stdClass
+     * The identifier referring to the settlement this payment was settled with.
      */
-    public $settlementAmount;
+    public ?string $settlementId = null;
 
     /**
-     * The chargeback reason
+     * The chargeback reason.
      *
      * @var \stdClass|null
      */
     public $reason;
 
     /**
-     * UTC datetime the date and time the chargeback was reversed in ISO-8601 format.
+     * UTC datetime the chargeback was reversed in ISO-8601 format.
      *
      * @example "2013-12-25T10:30:54+00:00"
-     * @var string|null
      */
-    public $reversedAt;
+    public ?string $reversedAt = null;
 
     /**
-     * @var \stdClass
+     * @var \stdClass|null
      */
     public $_links;
 }

@@ -1,0 +1,25 @@
+{
+  "resource": "report",
+  "id": "{{ RESOURCE_ID }}",
+  "reportType": "transaction-margin",
+  "fromDate": "2026-08-01",
+  "untilDate": "2026-08-31",
+  "status": "completed",
+  "createdAt": "2026-09-01T09:00:00+00:00",
+  "completedAt": "2026-09-01T09:01:12+00:00",
+  "downloadExpiresAt": "2026-09-01T09:16:12+00:00",
+  "_links": {
+    "self": {
+      "href": "https://api.mollie.com/v2/reports/rpt_9fKq2pLxAqYTBz9WQvhc4",
+      "type": "application/hal+json"
+    },
+    "download": {
+      "href": "https://storage.googleapis.com/...(signed)...",
+      "type": "text/csv"
+    },
+    "documentation": {
+      "href": "https://docs.mollie.com/reference/get-report",
+      "type": "text/html"
+    }
+  }
+}

@@ -2,7 +2,10 @@
 
 namespace RockCommerce\PaymentProviders;
 
+use Mollie\Api\Http\Data\Money as MollieMoney;
+use Mollie\Api\Http\Requests\CreatePaymentRequest;
 use Mollie\Api\Resources\Payment as MolliePayment;
+use Mollie\Api\Types\PaymentStatus;
 use ProcessWire\Module;
 use ProcessWire\WireData;
 use ProcessWire\WireException;
@@ -43,7 +46,7 @@ implements Module, PaymentProvider
     return new Payment(
       id: $payment->id,
       ref: $payment,
-      status: $payment->status,
+      status: $this->status($payment),
     );
   }
 
@@ -66,23 +69,26 @@ implements Module, PaymentProvider
       if (!$total instanceof Money) {
         throw new WireException("Invalid Price");
       }
-      $data = [
-        "amount" => [
-          "currency" => (string)$total->money->getCurrency(), // EUR
-          "value" => $total->formatMollie(), // 39.50
-        ],
-        "description" => (string)$order->title,
-        "redirectUrl" => rockcommerce()->url($data['redirectUrl'] ?? '', true),
-        "webhookUrl" => rockcommerce()->webhookUrl(),
-        "metadata" => ["orderid" => $order->name],
-      ];
-      $molliePayment = $mollie->api()->payments->create($data);
+      // api() loads the composer autoloader, so call it before using Mollie classes
+      $api = $mollie->api();
+      $webhookUrl = rockcommerce()->webhookUrl();
+      $request = new CreatePaymentRequest(
+        description: (string)($data['description'] ?? $order->title),
+        amount: new MollieMoney(
+          (string)$total->money->getCurrency(), // EUR
+          $total->formatMollie(), // 39.50
+        ),
+        redirectUrl: rockcommerce()->url($data['redirectUrl'] ?? '', true),
+        webhookUrl: $webhookUrl !== '' ? $webhookUrl : null,
+        metadata: ["orderid" => $order->name],
+      );
+      $molliePayment = $api->send($request);
 
       // Create and return Payment object
       $payment = new Payment(
         id: $molliePayment->id,
         ref: $molliePayment,
-        status: $molliePayment->status,
+        status: $this->status($molliePayment),
       );
 
       // Save payment to order
@@ -93,5 +99,18 @@ implements Module, PaymentProvider
       rockcommerce()->log($th->getMessage());
     }
     return false;
+  }
+
+  /**
+   * Get payment status as plain string
+   *
+   * Since mollie-api-php v4 the status is a PaymentStatus enum (or a plain
+   * string for unknown values). RockCommerce expects plain strings.
+   */
+  private function status(MolliePayment $payment): string
+  {
+    $status = $payment->status;
+    if ($status instanceof PaymentStatus) return $status->value;
+    return (string)$status;
   }
 }

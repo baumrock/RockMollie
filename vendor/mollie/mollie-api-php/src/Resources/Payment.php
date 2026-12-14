@@ -1,479 +1,247 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mollie\Api\Resources;
 
+use Mollie\Api\Contracts\EmbeddedResourcesContract;
 use Mollie\Api\Exceptions\ApiException;
-use Mollie\Api\MollieApiClient;
+use Mollie\Api\Http\Data\Address;
+use Mollie\Api\Http\Data\Money;
+use Mollie\Api\Http\Data\PaymentStatusReason;
+use Mollie\Api\Http\Requests\DynamicGetRequest;
+use Mollie\Api\Http\Requests\UpdatePaymentRequest;
+use Mollie\Api\Traits\HasMode;
+use Mollie\Api\Traits\SendsOnlyChangedFields;
+use Mollie\Api\Types\PaymentMethod;
 use Mollie\Api\Types\PaymentStatus;
 use Mollie\Api\Types\SequenceType;
+use Mollie\Api\Utils\Utility;
 
-class Payment extends BaseResource
+/**
+ * @property \Mollie\Api\MollieApiClient $connector
+ */
+class Payment extends BaseResource implements EmbeddedResourcesContract
 {
-    /**
-     * Id of the payment (on the Mollie platform).
-     *
-     * @var string
-     */
-    public $id;
+    use HasMode;
+    use SendsOnlyChangedFields;
+
+    public string $id;
 
     /**
-     * Mode of the payment, either "live" or "test" depending on the API Key that was
-     * used.
-     *
-     * @var string
+     * Mode of the payment, either "live" or "test" depending on the API Key that was used.
      */
-    public $mode;
+    public string $mode;
 
     /**
-     * Amount object containing the value and currency
-     *
-     * @var \stdClass
+     * Amount object containing the value and currency.
      */
-    public $amount;
+    public Money $amount;
 
     /**
-     * The amount that has been settled containing the value and currency
-     *
-     * @var \stdClass|null
+     * @deprecated Mollie removes `settlementAmount` from this resource on 2027-01-01. Use the Settlements API or balance transactions instead.
      */
-    public $settlementAmount;
+    public ?Money $settlementAmount = null;
 
-    /**
-     * The amount of the payment that has been refunded to the consumer, in EURO with
-     * 2 decimals. This field will be null if the payment can not be refunded.
-     *
-     * @var \stdClass|null
-     */
-    public $amountRefunded;
+    public ?Money $amountRefunded = null;
 
-    /**
-     * The amount of a refunded payment that can still be refunded, in EURO with 2
-     * decimals. This field will be null if the payment can not be refunded.
-     *
-     * For some payment methods this amount can be higher than the payment amount.
-     * This is possible to reimburse the costs for a return shipment to your customer
-     * for example.
-     *
-     * @var \stdClass|null
-     */
-    public $amountRemaining;
+    public ?Money $amountRemaining = null;
 
-    /**
-     * The total amount that was charged back for this payment. Only available when the
-     * total charged back amount is not zero.
-     *
-     * @var \stdClass|null
-     */
-    public $amountChargedBack;
+    public ?Money $amountChargedBack = null;
 
     /**
      * Description of the payment that is shown to the customer during the payment,
      * and possibly on the bank or credit card statement.
-     *
-     * @var string
      */
-    public $description;
+    public string $description;
+
+    public PaymentMethod|string|null $method = null;
 
     /**
-     * If method is empty/null, the customer can pick his/her preferred payment
-     * method.
-     *
-     * @see Method
-     * @var string|null
+     * The status of the payment. Enum case if recognised, raw string for forward-compat.
      */
-    public $method;
+    public PaymentStatus|string $status = PaymentStatus::Open;
 
     /**
-     * The status of the payment.
-     *
-     * @var string
+     * The reason for the status of the payment, when Mollie provides one.
      */
-    public $status = PaymentStatus::STATUS_OPEN;
+    public ?PaymentStatusReason $statusReason = null;
+
+    public ?string $createdAt = null;
+
+    public ?string $paidAt = null;
+
+    public ?string $canceledAt = null;
+
+    public ?string $expiresAt = null;
+
+    public ?string $failedAt = null;
 
     /**
-     * UTC datetime the payment was created in ISO-8601 format.
-     *
-     * @example "2013-12-25T10:30:54+00:00"
-     * @var string|null
+     * Only used for banktransfer method. ISO-8601 due date.
      */
-    public $createdAt;
+    public ?string $dueDate = null;
 
     /**
-     * UTC datetime the payment was paid in ISO-8601 format.
-     *
-     * @example "2013-12-25T10:30:54+00:00"
-     * @var string|null
+     * @deprecated 2024-06-01 The billingEmail field is deprecated. Use the "billingAddress" field instead.
      */
-    public $paidAt;
-
-    /**
-     * UTC datetime the payment was canceled in ISO-8601 format.
-     *
-     * @example "2013-12-25T10:30:54+00:00"
-     * @var string|null
-     */
-    public $canceledAt;
-
-    /**
-     * UTC datetime the payment expired in ISO-8601 format.
-     *
-     * @var string|null
-     */
-    public $expiresAt;
-
-    /**
-     * UTC datetime the payment failed in ISO-8601 format.
-     *
-     * @var string|null
-     */
-    public $failedAt;
-
-    /**
-     * $dueDate is used only for banktransfer method
-     * The date the payment should expire. Please note: the minimum date is tomorrow and the maximum date is 100 days after tomorrow.
-     * UTC due date for the banktransfer payment in ISO-8601 format.
-     *
-     * @example "2021-01-19"
-     * @var string|null
-     */
-    public $dueDate;
-
-    /**
-     * Consumer’s email address, to automatically send the bank transfer details to.
-     * Please note: the payment instructions will be sent immediately when creating the payment.
-     *
-     * @example "user@mollie.com"
-     * @var string|null
-     */
-    public $billingEmail;
+    public ?string $billingEmail = null;
 
     /**
      * The profile ID this payment belongs to.
-     *
-     * @example pfl_xH2kP6Nc6X
-     * @var string
      */
-    public $profileId;
+    public string $profileId;
+
+    public SequenceType|string|null $sequenceType = null;
+
+    public ?string $redirectUrl = null;
+
+    public ?string $cancelUrl = null;
+
+    public ?string $webhookUrl = null;
+
+    public ?string $mandateId = null;
+
+    public ?string $subscriptionId = null;
+
+    public ?string $orderId = null;
 
     /**
-     * Either "first", "recurring", or "oneoff" for regular payments.
+     * The lines contain the actual items the customer bought.
      *
-     * @var string|null
+     * @var array|null
      */
-    public $sequenceType;
+    public ?array $lines = null;
+
+    public ?Address $billingAddress = null;
+
+    public ?Address $shippingAddress = null;
+
+    public ?string $settlementId = null;
+
+    public ?string $locale = null;
 
     /**
-     * Redirect URL set on this payment
-     *
-     * @var string
-     */
-    public $redirectUrl;
-
-    /**
-     * Cancel URL set on this payment
-     *
-     * @var string
-     */
-    public $cancelUrl;
-
-    /**
-     * Webhook URL set on this payment
-     *
-     * @var string|null
-     */
-    public $webhookUrl;
-
-    /**
-     * The mandate ID this payment is performed with.
-     *
-     * @example mdt_pXm1g3ND
-     * @var string|null
-     */
-    public $mandateId;
-
-    /**
-     * The subscription ID this payment belongs to.
-     *
-     * @example sub_rVKGtNd6s3
-     * @var string|null
-     */
-    public $subscriptionId;
-
-    /**
-     * The order ID this payment belongs to.
-     *
-     * @example ord_pbjz8x
-     * @var string|null
-     */
-    public $orderId;
-
-    /**
-     * The settlement ID this payment belongs to.
-     *
-     * @example stl_jDk30akdN
-     * @var string|null
-     */
-    public $settlementId;
-
-    /**
-     * The locale used for this payment.
-     *
-     * @var string|null
-     */
-    public $locale;
-
-    /**
-     * During creation of the payment you can set custom metadata that is stored with
-     * the payment, and given back whenever you retrieve that payment.
-     *
-     * @var \stdClass|mixed|null
+     * @var \stdClass|array|null
      */
     public $metadata;
 
     /**
-     * Details of a successfully paid payment are set here. For example, the iDEAL
-     * payment method will set $details->consumerName and $details->consumerAccount.
+     * Details of a successfully paid payment.
      *
      * @var \stdClass|null
      */
     public $details;
 
-    /**
-     * Used to restrict the payment methods available to your customer to those from a single country.
-     *
-     * @var string|null;
-     */
-    public $restrictPaymentMethodsToCountry;
+    public ?string $restrictPaymentMethodsToCountry = null;
 
     /**
-     * @var \stdClass
+     * @var \stdClass|null
      */
     public $_links;
 
     /**
-     * @var \stdClass[]
+     * @var \stdClass|null
      */
     public $_embedded;
 
-    /**
-     * Whether or not this payment can be canceled.
-     *
-     * @var bool|null
-     */
-    public $isCancelable;
+    public ?bool $isCancelable = null;
+
+    public ?Money $amountCaptured = null;
+
+    public ?string $captureMode = null;
+
+    public ?string $captureDelay = null;
+
+    public ?string $captureBefore = null;
 
     /**
-     * The total amount that is already captured for this payment. Only available
-     * when this payment supports captures.
-     *
-     * @var \stdClass|null
-     */
-    public $amountCaptured;
-
-    /**
-     * Indicates whether the capture will be scheduled automatically or not. Set
-     * to manual to capture the payment manually using the Create capture endpoint.
-     *
-     * Possible values: "automatic", "manual"
-     *
-     * @var string|null
-     */
-    public $captureMode;
-
-    /**
-     * Indicates the interval to wait before the payment is
-     * captured, for example `8 hours` or `2 days. The capture delay
-     * will be added to the date and time the payment became authorized.
-     *
-     * Possible values: ... hours ... days
-     * @example 8 hours
-     * @var string|null
-     */
-    public $captureDelay;
-
-    /**
-     * UTC datetime on which the merchant has to have captured the payment in
-     * ISO-8601 format. This parameter is omitted if the payment is not authorized (yet).
-     *
-     * @example "2013-12-25T10:30:54+00:00"
-     * @var string|null
-     */
-    public $captureBefore;
-
-    /**
-     * The application fee, if the payment was created with one. Contains amount
-     * (the value and currency) and description.
+     * The application fee (nested object: { amount: {value,currency}, description }).
      *
      * @var \stdClass|null
      */
     public $applicationFee;
 
     /**
-     * An optional routing configuration which enables you to route a successful payment,
-     * or part of the payment, to one or more connected accounts. Additionally, you can
-     * schedule (parts of) the payment to become available on the connected account on a
-     * future date.
+     * Routing configuration for split payments.
      *
      * @var array|null
      */
-    public $routing;
+    public ?array $routing = null;
 
-    /**
-     * The date and time the payment became authorized, in ISO 8601 format. This
-     * parameter is omitted if the payment is not authorized (yet).
-     *
-     * @example "2013-12-25T10:30:54+00:00"
-     * @var string|null
-     */
-    public $authorizedAt;
+    public ?string $authorizedAt = null;
 
-    /**
-     * The date and time the payment was expired, in ISO 8601 format. This
-     * parameter is omitted if the payment did not expire (yet).
-     *
-     * @example "2013-12-25T10:30:54+00:00"
-     * @var string|null
-     */
-    public $expiredAt;
+    public ?string $expiredAt = null;
 
-    /**
-     * If a customer was specified upon payment creation, the customer’s token will
-     * be available here as well.
-     *
-     * @example cst_XPn78q9CfT
-     * @var string|null
-     */
-    public $customerId;
+    public ?string $customerId = null;
 
-    /**
-     * This optional field contains your customer’s ISO 3166-1 alpha-2 country code,
-     * detected by us during checkout. For example: BE. This field is omitted if the
-     * country code was not detected.
-     *
-     * @var string|null
-     */
-    public $countryCode;
+    public ?string $countryCode = null;
 
-    /**
-     * Is this payment canceled?
-     *
-     * @return bool
-     */
-    public function isCanceled()
+    public function getEmbeddedResourcesMap(): array
     {
-        return $this->status === PaymentStatus::STATUS_CANCELED;
+        return [
+            'captures' => CaptureCollection::class,
+            'refunds' => RefundCollection::class,
+            'chargebacks' => ChargebackCollection::class,
+        ];
     }
 
-    /**
-     * Is this payment expired?
-     *
-     * @return bool
-     */
-    public function isExpired()
+    public function isCanceled(): bool
     {
-        return $this->status === PaymentStatus::STATUS_EXPIRED;
+        return Utility::equals($this->status, PaymentStatus::Canceled);
     }
 
-    /**
-     * Is this payment still open / ongoing?
-     *
-     * @return bool
-     */
-    public function isOpen()
+    public function isExpired(): bool
     {
-        return $this->status === PaymentStatus::STATUS_OPEN;
+        return Utility::equals($this->status, PaymentStatus::Expired);
     }
 
-    /**
-     * Is this payment pending?
-     *
-     * @return bool
-     */
-    public function isPending()
+    public function isOpen(): bool
     {
-        return $this->status === PaymentStatus::STATUS_PENDING;
+        return Utility::equals($this->status, PaymentStatus::Open);
     }
 
-    /**
-     * Is this payment authorized?
-     *
-     * @return bool
-     */
-    public function isAuthorized()
+    public function isPending(): bool
     {
-        return $this->status === PaymentStatus::STATUS_AUTHORIZED;
+        return Utility::equals($this->status, PaymentStatus::Pending);
     }
 
-    /**
-     * Is this payment paid for?
-     *
-     * @return bool
-     */
-    public function isPaid()
+    public function isAuthorized(): bool
+    {
+        return Utility::equals($this->status, PaymentStatus::Authorized);
+    }
+
+    public function isPaid(): bool
     {
         return ! empty($this->paidAt);
     }
 
-    /**
-     * Does the payment have refunds
-     *
-     * @return bool
-     */
-    public function hasRefunds()
+    public function hasRefunds(): bool
     {
         return ! empty($this->_links->refunds);
     }
 
-    /**
-     * Does this payment has chargebacks
-     *
-     * @return bool
-     */
-    public function hasChargebacks()
+    public function hasChargebacks(): bool
     {
         return ! empty($this->_links->chargebacks);
     }
 
-    /**
-     * Is this payment failing?
-     *
-     * @return bool
-     */
-    public function isFailed()
+    public function isFailed(): bool
     {
-        return $this->status === PaymentStatus::STATUS_FAILED;
+        return Utility::equals($this->status, PaymentStatus::Failed);
     }
 
-    /**
-     * Check whether 'sequenceType' is set to 'first'. If a 'first' payment has been
-     * completed successfully, the consumer's account may be charged automatically
-     * using recurring payments.
-     *
-     * @return bool
-     */
-    public function hasSequenceTypeFirst()
+    public function hasSequenceTypeFirst(): bool
     {
-        return $this->sequenceType === SequenceType::SEQUENCETYPE_FIRST;
+        return Utility::equals($this->sequenceType, SequenceType::First);
     }
 
-    /**
-     * Check whether 'sequenceType' is set to 'recurring'. This type of payment is
-     * processed without involving
-     * the consumer.
-     *
-     * @return bool
-     */
-    public function hasSequenceTypeRecurring()
+    public function hasSequenceTypeRecurring(): bool
     {
-        return $this->sequenceType === SequenceType::SEQUENCETYPE_RECURRING;
+        return Utility::equals($this->sequenceType, SequenceType::Recurring);
     }
 
-    /**
-     * Get the checkout URL where the customer can complete the payment.
-     *
-     * @return string|null
-     */
-    public function getCheckoutUrl()
+    public function getCheckoutUrl(): ?string
     {
         if (empty($this->_links->checkout)) {
             return null;
@@ -482,12 +250,7 @@ class Payment extends BaseResource
         return $this->_links->checkout->href;
     }
 
-    /**
-     * Get the mobile checkout URL where the customer can complete the payment.
-     *
-     * @return string|null
-     */
-    public function getMobileAppCheckoutUrl()
+    public function getMobileAppCheckoutUrl(): ?string
     {
         if (empty($this->_links->mobileAppCheckout)) {
             return null;
@@ -496,309 +259,237 @@ class Payment extends BaseResource
         return $this->_links->mobileAppCheckout->href;
     }
 
-    /**
-     * @return bool
-     */
-    public function canBeRefunded()
+    public function canBeRefunded(): bool
     {
         return $this->amountRemaining !== null;
     }
 
-    /**
-     * @return bool
-     */
-    public function canBePartiallyRefunded()
+    public function canBePartiallyRefunded(): bool
     {
         return $this->canBeRefunded();
     }
 
-    /**
-     * Get the amount that is already refunded
-     *
-     * @return float
-     */
-    public function getAmountRefunded()
+    public function getAmountRefunded(): float
     {
         if ($this->amountRefunded) {
-            return (float)$this->amountRefunded->value;
+            return (float) $this->amountRefunded->value;
         }
 
         return 0.0;
     }
 
-    /**
-     * Get the remaining amount that can be refunded. For some payment methods this
-     * amount can be higher than the payment amount. This is possible to reimburse
-     * the costs for a return shipment to your customer for example.
-     *
-     * @return float
-     */
-    public function getAmountRemaining()
+    public function getAmountRemaining(): float
     {
         if ($this->amountRemaining) {
-            return (float)$this->amountRemaining->value;
+            return (float) $this->amountRemaining->value;
         }
 
         return 0.0;
     }
 
-    /**
-     * Get the total amount that was charged back for this payment. Only available when the
-     * total charged back amount is not zero.
-     *
-     * @return float
-     */
-    public function getAmountChargedBack()
+    public function getAmountChargedBack(): float
     {
         if ($this->amountChargedBack) {
-            return (float)$this->amountChargedBack->value;
+            return (float) $this->amountChargedBack->value;
         }
 
         return 0.0;
     }
 
-    /**
-     * Does the payment have split payments
-     *
-     * @return bool
-     */
-    public function hasSplitPayments()
+    public function hasSplitPayments(): bool
     {
         return ! empty($this->routing);
     }
 
     /**
-     * Retrieves all refunds associated with this payment
+     * Retrieve refunds for this payment.
      *
-     * @return RefundCollection
+     * This method performs an API request. Prefer embedded refunds when they
+     * are already present to avoid one request per payment in loops.
+     *
      * @throws ApiException
+     * @throws \Mollie\Api\Exceptions\UntrustedUrlException
      */
-    public function refunds()
+    public function refunds(): RefundCollection
     {
         if (! isset($this->_links->refunds->href)) {
-            return new RefundCollection($this->client, 0, null);
+            return $this->listRefunds();
         }
 
-        $result = $this->client->performHttpCallToFullUrl(
-            MollieApiClient::HTTP_GET,
-            $this->_links->refunds->href
-        );
-
-        return ResourceFactory::createCursorResourceCollection(
-            $this->client,
-            $result->_embedded->refunds,
-            Refund::class,
-            $result->_links
-        );
+        return $this
+            ->connector
+            ->send((new DynamicGetRequest($this->_links->refunds->href))->setHydratableResource(RefundCollection::class));
     }
 
     /**
-     * @param string $refundId
-     * @param array $parameters
+     * Retrieve captures for this payment.
      *
-     * @return Refund
+     * This method performs an API request. Prefer embedded captures when they
+     * are already present to avoid one request per payment in loops.
+     *
      * @throws ApiException
      */
-    public function getRefund($refundId, array $parameters = [])
+    public function getRefund(string $refundId, array $parameters = []): Refund
     {
-        return $this->client->paymentRefunds->getFor($this, $refundId, $this->withPresetOptions($parameters));
+        return $this->connector->paymentRefunds->getFor($this, $refundId, $parameters, $this->isInTestmode());
     }
 
     /**
-     * @param array $parameters
+     * Retrieve chargebacks for this payment.
      *
-     * @return Refund
+     * This method performs an API request. Prefer embedded chargebacks when
+     * they are already present to avoid one request per payment in loops.
+     *
      * @throws ApiException
      */
-    public function listRefunds(array $parameters = [])
+    public function listRefunds(array $parameters = []): RefundCollection
     {
-        return $this->client->paymentRefunds->listFor($this, $this->withPresetOptions($parameters));
+        return $this
+            ->connector
+            ->paymentRefunds
+            ->pageFor(
+                $this,
+                null,
+                null,
+                $this->withMode($parameters),
+            );
     }
 
     /**
-     * Retrieves all captures associated with this payment
-     *
-     * @return CaptureCollection
      * @throws ApiException
+     * @throws \Mollie\Api\Exceptions\UntrustedUrlException
      */
-    public function captures()
+    public function captures(): CaptureCollection
     {
         if (! isset($this->_links->captures->href)) {
-            return new CaptureCollection($this->client, 0, null);
+            return $this->connector->paymentCaptures->pageFor($this, [], $this->isInTestmode());
         }
 
-        $result = $this->client->performHttpCallToFullUrl(
-            MollieApiClient::HTTP_GET,
-            $this->_links->captures->href
-        );
-
-        return ResourceFactory::createCursorResourceCollection(
-            $this->client,
-            $result->_embedded->captures,
-            Capture::class,
-            $result->_links
-        );
+        return $this
+            ->connector
+            ->send((new DynamicGetRequest($this->_links->captures->href))->setHydratableResource(CaptureCollection::class));
     }
 
     /**
-     * @param string $captureId
-     * @param array $parameters
-     *
-     * @return Capture
      * @throws ApiException
      */
-    public function getCapture($captureId, array $parameters = [])
+    public function getCapture(string $captureId, array $parameters = []): Capture
     {
-        return $this->client->paymentCaptures->getFor(
+        return $this->connector->paymentCaptures->getFor(
             $this,
             $captureId,
-            $this->withPresetOptions($parameters)
+            $parameters,
+            $this->isInTestmode()
         );
     }
 
     /**
-     * Retrieves all chargebacks associated with this payment
-     *
-     * @return ChargebackCollection
      * @throws ApiException
+     * @throws \Mollie\Api\Exceptions\UntrustedUrlException
      */
-    public function chargebacks()
+    public function chargebacks(): ChargebackCollection
     {
         if (! isset($this->_links->chargebacks->href)) {
-            return new ChargebackCollection($this->client, 0, null);
+            return $this->connector->paymentChargebacks->pageFor($this, $this->withMode());
         }
 
-        $result = $this->client->performHttpCallToFullUrl(
-            MollieApiClient::HTTP_GET,
-            $this->_links->chargebacks->href
-        );
-
-        return ResourceFactory::createCursorResourceCollection(
-            $this->client,
-            $result->_embedded->chargebacks,
-            Chargeback::class,
-            $result->_links
-        );
+        return $this
+            ->connector
+            ->send((new DynamicGetRequest($this->_links->chargebacks->href))->setHydratableResource(ChargebackCollection::class));
     }
 
     /**
-     * Retrieves a specific chargeback for this payment.
-     *
-     * @param string $chargebackId
-     * @param array $parameters
-     *
-     * @return Chargeback
      * @throws ApiException
      */
-    public function getChargeback($chargebackId, array $parameters = [])
+    public function getChargeback(string $chargebackId, array $parameters = []): Chargeback
     {
-        return $this->client->paymentChargebacks->getFor(
+        return $this->connector->paymentChargebacks->getFor(
             $this,
             $chargebackId,
-            $this->withPresetOptions($parameters)
+            $parameters,
+            $this->isInTestmode()
         );
     }
 
     /**
-     * Issue a refund for this payment.
-     *
-     * @param array $data
-     *
-     * @return \Mollie\Api\Resources\Refund
      * @throws ApiException
      */
-    public function refund($data)
+    public function refund(array $data): Refund
     {
-        return $this->client->paymentRefunds->createFor($this, $data);
+        return $this->connector->paymentRefunds->createFor($this, $data);
     }
 
     /**
-     * @return \Mollie\Api\Resources\Payment
-     * @throws \Mollie\Api\Exceptions\ApiException
+     * @throws ApiException
      */
-    public function update()
+    public function update(): Payment
     {
-        $body = [
-            "description" => $this->description,
-            "cancelUrl" => $this->cancelUrl,
-            "redirectUrl" => $this->redirectUrl,
-            "webhookUrl" => $this->webhookUrl,
-            "metadata" => $this->metadata,
-            "restrictPaymentMethodsToCountry" => $this->restrictPaymentMethodsToCountry,
-            "locale" => $this->locale,
-            "dueDate" => $this->dueDate,
+        $fields = $this->changedUpdatableFields();
+
+        $updateRequest = (new UpdatePaymentRequest(
+            $this->id,
+            $fields['description'] ?? null,
+            $fields['redirectUrl'] ?? null,
+            $fields['cancelUrl'] ?? null,
+            $fields['webhookUrl'] ?? null,
+            $fields['metadata'] ?? null,
+            $fields['method'] ?? null,
+            $fields['locale'] ?? null,
+            $fields['restrictPaymentMethodsToCountry'] ?? null,
+            array_intersect_key($fields, ['dueDate' => true])
+        ))->test($this->isInTestmode());
+
+        /** @var Payment */
+        return $this
+            ->connector
+            ->send($updateRequest);
+    }
+
+    protected function updatableFields(): array
+    {
+        $fields = [
+            'description' => $this->description ?? null,
+            'redirectUrl' => $this->redirectUrl,
+            'cancelUrl' => $this->cancelUrl,
+            'webhookUrl' => $this->webhookUrl,
+            'metadata' => (array) $this->metadata,
+            'method' => $this->method instanceof PaymentMethod ? $this->method->value : $this->method,
+            'locale' => $this->locale,
+            'restrictPaymentMethodsToCountry' => $this->restrictPaymentMethodsToCountry,
         ];
 
-        $result = $this->client->payments->update($this->id, $body);
-
-        return ResourceFactory::createFromApiResult($result, new Payment($this->client));
-    }
-
-    /**
-     * When accessed by oAuth we want to pass the testmode by default
-     *
-     * @return array
-     */
-    private function getPresetOptions()
-    {
-        $options = [];
-        if ($this->client->usesOAuth()) {
-            $options["testmode"] = $this->mode === "test" ? true : false;
+        if ($fields['method'] === PaymentMethod::Banktransfer->value) {
+            $fields['dueDate'] = $this->dueDate;
         }
 
-        return $options;
+        return $fields;
     }
 
-    /**
-     * Apply the preset options.
-     *
-     * @param array $options
-     * @return array
-     */
-    private function withPresetOptions(array $options)
-    {
-        return array_merge($this->getPresetOptions(), $options);
-    }
-
-    /**
-     * The total amount that is already captured for this payment. Only available
-     * when this payment supports captures.
-     *
-     * @return float
-     */
-    public function getAmountCaptured()
+    public function getAmountCaptured(): float
     {
         if ($this->amountCaptured) {
-            return (float)$this->amountCaptured->value;
+            return (float) $this->amountCaptured->value;
         }
 
         return 0.0;
     }
 
     /**
-     * The amount that has been settled.
-     *
-     * @return float
+     * @deprecated Mollie removes `settlementAmount` from this resource on 2027-01-01. Use the Settlements API or balance transactions instead.
      */
-    public function getSettlementAmount()
+    public function getSettlementAmount(): float
     {
         if ($this->settlementAmount) {
-            return (float)$this->settlementAmount->value;
+            return (float) $this->settlementAmount->value;
         }
 
         return 0.0;
     }
 
-    /**
-     * The total amount that is already captured for this payment. Only available
-     * when this payment supports captures.
-     *
-     * @return float
-     */
-    public function getApplicationFeeAmount()
+    public function getApplicationFeeAmount(): float
     {
         if ($this->applicationFee) {
-            return (float)$this->applicationFee->amount->value;
+            return (float) $this->applicationFee->amount->value;
         }
 
         return 0.0;
