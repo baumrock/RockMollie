@@ -69,6 +69,8 @@ implements Module, PaymentProvider
       if (!$total instanceof Money) {
         throw new WireException("Invalid Price");
       }
+      // api() loads the composer autoloader, so call it before using Mollie classes
+      $api = $mollie->api();
       $webhookUrl = rockcommerce()->webhookUrl();
       $request = new CreatePaymentRequest(
         description: (string)($data['description'] ?? $order->title),
@@ -80,7 +82,7 @@ implements Module, PaymentProvider
         webhookUrl: $webhookUrl !== '' ? $webhookUrl : null,
         metadata: ["orderid" => $order->name],
       );
-      $molliePayment = $mollie->api()->send($request);
+      $molliePayment = $api->send($request);
 
       // Create and return Payment object
       $payment = new Payment(
